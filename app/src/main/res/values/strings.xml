@@ -32,4 +32,5 @@
     <string name="no_apps_found">No se encontraron apps instaladas con consumo estimado.</string>
     <string name="error_message">Error: %1$s</string>
     <string name="app_settings_hint">En los ajustes de la app puedes revisar batería y datos de fondo.</string>
+    <string name="crash_title">Último error capturado</string>
 </resources>

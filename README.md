@@ -52,3 +52,4 @@ El APK de depuración se genera en `app/build/outputs/apk/debug/`.
 - ADB no permite todas las operaciones de sistema. Esta app no intenta modificar buckets de standby ni whitelists de Doze.
 - El mapa UID–paquete se obtiene con `dumpsys package` dentro del UserService; la app no declara `QUERY_ALL_PACKAGES`.
 - Las pruebas de integración con Shizuku requieren un dispositivo real; las pruebas unitarias del parser no lo requieren.
+- Si la app se cierra, al volver a abrirla mostrará el último error capturado para que puedas copiar la traza y diagnosticar el fallo.

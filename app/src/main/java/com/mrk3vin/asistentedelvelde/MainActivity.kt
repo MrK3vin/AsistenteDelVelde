@@ -19,6 +19,7 @@ import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
@@ -102,6 +103,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        CrashReporter.install(this)
         setContentView(R.layout.activity_main)
         bindViews()
 
@@ -124,6 +126,7 @@ class MainActivity : Activity() {
         Shizuku.addBinderDeadListener(binderDeadListener)
         Shizuku.addRequestPermissionResultListener(permissionResultListener)
         updateShizukuStatus()
+        CrashReporter.consume(this)?.let(::showCrashDialog)
     }
 
     override fun onResume() {
@@ -180,7 +183,7 @@ class MainActivity : Activity() {
                     Shizuku.requestPermission(REQUEST_SHIZUKU_PERMISSION)
                 }
             }
-        } catch (error: Exception) {
+        } catch (error: Throwable) {
             showError(error)
         }
     }
@@ -195,7 +198,7 @@ class MainActivity : Activity() {
         try {
             bindRequested = true
             Shizuku.bindUserService(userServiceArgs, serviceConnection)
-        } catch (error: Exception) {
+        } catch (error: Throwable) {
             bindRequested = false
             actionAfterBind = null
             showError(error)
@@ -240,7 +243,7 @@ class MainActivity : Activity() {
                     setLoading(false)
                     showBatteryUsage(apps, usage.isEmpty())
                 }
-            } catch (error: Exception) {
+            } catch (error: Throwable) {
                 postToMain {
                     setLoading(false)
                     showError(error)
@@ -326,7 +329,7 @@ class MainActivity : Activity() {
                     Uri.parse("package:$packageName")
                 )
             )
-        } catch (error: Exception) {
+        } catch (error: Throwable) {
             showError(error)
         }
     }
@@ -334,7 +337,7 @@ class MainActivity : Activity() {
     private fun openBatterySettings() {
         try {
             startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
-        } catch (error: Exception) {
+        } catch (error: Throwable) {
             showError(error)
         }
     }
@@ -376,7 +379,7 @@ class MainActivity : Activity() {
                         )
                     )
                 }
-            } catch (error: Exception) {
+            } catch (error: Throwable) {
                 postToMain {
                     setLoading(false)
                     updateDataSaverSwitch(currentDataSaver)
@@ -427,6 +430,27 @@ class MainActivity : Activity() {
 
     private fun showStatus(message: String) {
         statusText.text = message
+    }
+
+    private fun showCrashDialog(crash: String) {
+        val preview = if (crash.length > 6_000) crash.takeLast(6_000) else crash
+        val message = TextView(this).apply {
+            text = preview
+            setTextIsSelectable(true)
+            setPadding(24, 16, 24, 16)
+        }
+        val scroll = ScrollView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                (480 * resources.displayMetrics.density).toInt()
+            )
+            addView(message)
+        }
+        AlertDialog.Builder(this)
+            .setTitle(R.string.crash_title)
+            .setView(scroll)
+            .setPositiveButton(android.R.string.ok, null)
+            .show()
     }
 
     private fun showError(error: Throwable) {
