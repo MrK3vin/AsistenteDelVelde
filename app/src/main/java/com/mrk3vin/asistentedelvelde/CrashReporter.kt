@@ -14,12 +14,15 @@ object CrashReporter {
         val applicationContext = context.applicationContext
         val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
-            try {
-                File(applicationContext.filesDir, FILE_NAME)
-                    .writeText(throwable.stackTraceToString())
-            } catch (_: Throwable) {
-            }
+            record(applicationContext, throwable)
             previousHandler?.uncaughtException(thread, throwable)
+        }
+    }
+
+    fun record(context: Context, throwable: Throwable) {
+        try {
+            File(context.filesDir, FILE_NAME).writeText(throwable.stackTraceToString())
+        } catch (_: Throwable) {
         }
     }
 

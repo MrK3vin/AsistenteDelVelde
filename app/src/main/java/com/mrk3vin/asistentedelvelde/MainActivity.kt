@@ -457,6 +457,10 @@ class MainActivity : Activity() {
         val message = error.message?.takeIf { it.isNotBlank() }
             ?: error.javaClass.simpleName
         showStatus(getString(R.string.error_message, message))
+        CrashReporter.record(this, error)
+        if (error is Error) {
+            showCrashDialog(error.stackTraceToString())
+        }
     }
 
     private companion object {
