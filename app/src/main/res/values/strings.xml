@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Asistente de batería</string>
+    <string name="screen_title">Ahorro de batería</string>
+    <string name="action_connect">Conectar Shizuku</string>
+    <string name="action_refresh">Actualizar consumo</string>
+    <string name="action_battery_settings">Ajustes de optimización</string>
+    <string name="action_app_settings">Optimizar app</string>
+    <string name="status_shizuku_disconnected">Abre Shizuku y conéctalo para continuar.</string>
+    <string name="status_permission_required">Concede permiso a la app desde Shizuku.</string>
+    <string name="status_ready">Shizuku conectado con permiso ADB.</string>
+    <string name="status_service_disconnected">El servicio ADB se desconectó.</string>
+    <string name="status_permission_denied">Shizuku denegó el permiso.</string>
+    <string name="status_pre_v11">Esta versión de Shizuku no es compatible.</string>
+    <string name="network_mobile">Red medida detectada: probablemente datos móviles.</string>
+    <string name="network_wifi">Red actual no medida: probablemente Wi-Fi.</string>
+    <string name="network_unavailable">No hay una red activa.</string>
+    <string name="data_saver_switch">Ahorro de datos móviles (Data Saver)</string>
+    <string name="data_saver_confirm_title">Activar Data Saver</string>
+    <string name="data_saver_disable_confirm_title">Desactivar Data Saver</string>
+    <string name="data_saver_confirm_message">Se cambiará el ajuste global de Data Saver del teléfono. Esto puede afectar a la actividad de red en segundo plano de las apps.</string>
+    <string name="data_saver_enabled">Data Saver activado.</string>
+    <string name="data_saver_disabled">Data Saver desactivado.</string>
+    <string name="mobile_tips">Con datos móviles: activa Data Saver, limita los datos de fondo, programa las sincronizaciones y usa Wi-Fi cuando esté disponible.</string>
+    <string name="loading_battery">Leyendo el consumo de batería…</string>
+    <plurals name="battery_summary">
+        <item quantity="one">Consumo estimado desde la última carga: %d app.</item>
+        <item quantity="other">Consumo estimado desde la última carga: %d apps.</item>
+    </plurals>
+    <string name="battery_row_details">%1$s · UID %2$d</string>
+    <string name="no_battery_data">No hay estimaciones. Desconecta el cargador y vuelve a intentarlo.</string>
+    <string name="no_apps_found">No se encontraron apps instaladas con consumo estimado.</string>
+    <string name="error_message">Error: %1$s</string>
+    <string name="app_settings_hint">En los ajustes de la app puedes revisar batería y datos de fondo.</string>
+</resources>
