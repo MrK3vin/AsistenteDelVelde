@@ -5,7 +5,7 @@ data class PackageUid(val uid: Int, val packageName: String)
 object PackageUidParser {
     private val packageHeader = Regex("""^\s*Package \[([^\]]+)]""")
     private val userId = Regex("""\buserId=(\d+)\b""")
-    private val packageInUserLine = Regex("""pkg=Package\{[0-9a-fA-F]+\s+([^}]+)}""")
+    private val packageInUserLine = Regex("""pkg=Package\{[0-9a-fA-F]+\s+([^}]+)\}""")
 
     fun parse(output: String): List<PackageUid> {
         val result = mutableListOf<PackageUid>()
