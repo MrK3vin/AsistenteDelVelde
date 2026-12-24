@@ -2,6 +2,13 @@
 <resources>
     <string name="app_name">Asistente de batería</string>
     <string name="screen_title">Ahorro de batería</string>
+    <string name="screen_subtitle">Consumo, ahorro y controles esenciales</string>
+    <string name="additional_tips_title">Más formas de ahorrar</string>
+    <string name="more_saving_tips">Reduce el brillo y el tiempo de pantalla, activa el tema oscuro, limita las apps que más consumen, usa Wi-Fi en lugar de datos móviles y desactiva Bluetooth o GPS cuando no los necesites.</string>
+    <string name="apps_title">Apps por consumo estimado</string>
+    <string name="action_power_save_settings">Ajustes de ahorro del sistema</string>
+    <string name="power_save_enabled">Ahorro de batería del sistema activado.</string>
+    <string name="power_save_disabled">Ahorro de batería del sistema desactivado.</string>
     <string name="action_connect">Conectar Shizuku</string>
     <string name="action_refresh">Actualizar consumo</string>
     <string name="action_battery_settings">Ajustes de optimización</string>

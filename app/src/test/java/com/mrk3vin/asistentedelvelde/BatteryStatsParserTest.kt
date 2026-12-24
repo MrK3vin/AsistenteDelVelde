@@ -66,4 +66,34 @@ class BatteryStatsParserTest {
 
         assertTrue(BatteryStatsParser.parse(output).isEmpty())
     }
+
+    @Test
+    fun ignoresMalformedUidAndValue() {
+        val output = """
+            Estimated power use (mAh): Capacity: 5000
+            Uid u0a96: not-a-number
+            Uid 999999999999: 1.0
+            Uid u0a96: 2.5
+        """.trimIndent()
+
+        val result = BatteryStatsParser.parse(output)
+
+        assertEquals(1, result.size)
+        assertEquals(10_096, result.single().uid)
+        assertEquals(2.5, result.single().milliAmpHours, 0.0001)
+    }
+
+    @Test
+    fun keepsLastValueForDuplicateUid() {
+        val output = """
+            Estimated power use (mAh): Capacity: 5000
+            Uid u0a96: 1.0
+            Uid u0a96: 2.0
+        """.trimIndent()
+
+        val result = BatteryStatsParser.parse(output)
+
+        assertEquals(1, result.size)
+        assertEquals(2.0, result.single().milliAmpHours, 0.0001)
+    }
 }

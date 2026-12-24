@@ -11,21 +11,11 @@ class BatteryUserService : IBatteryService.Stub() {
     }
 
     override fun readBatteryStats(): String {
-        val summary = StringBuilder()
-        var foundHeader = false
+        val builder = BatteryStatsSummaryBuilder()
         execute(arrayOf("/system/bin/dumpsys", "batterystats")) { line ->
-            if (!foundHeader) {
-                if (line.contains(SUMMARY_HEADER)) {
-                    foundHeader = true
-                    summary.append(SUMMARY_HEADER).append('\n')
-                }
-                return@execute
-            }
-            if (UID_SUMMARY_LINE.containsMatchIn(line.trimStart())) {
-                summary.append(line).append('\n')
-            }
+            builder.onLine(line)
         }
-        return if (foundHeader) summary.toString() else ""
+        return builder.result()
     }
 
     override fun listInstalledApps(): String {
@@ -53,7 +43,7 @@ class BatteryUserService : IBatteryService.Stub() {
     private fun execute(command: Array<String>, onLine: (String) -> Unit) {
         val process = try {
             ProcessBuilder(*command).redirectErrorStream(true).start()
-        } catch (error: Exception) {
+        } catch (error: Throwable) {
             throw RemoteException("No se pudo ejecutar ${command[0]}: ${error.message}")
         }
 
@@ -74,6 +64,7 @@ class BatteryUserService : IBatteryService.Stub() {
                 }
             } catch (error: Throwable) {
                 readError.set(error)
+                process.destroyForcibly()
             }
         }
         reader.start()
@@ -109,10 +100,8 @@ class BatteryUserService : IBatteryService.Stub() {
     }
 
     private companion object {
-        const val SUMMARY_HEADER = "Estimated power use (mAh):"
         const val COMMAND_TIMEOUT_SECONDS = 45L
         const val ERROR_LINES_LIMIT = 20
         const val MAX_ERROR_CHARS = 2_000
-        val UID_SUMMARY_LINE = Regex("""^Uid\s+(?:u\d+a\d+|\d+):\s*[0-9]""")
     }
 }

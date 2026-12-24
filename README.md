@@ -10,6 +10,8 @@ App Android en Kotlin para consultar el consumo estimado de batería por app y f
 - Acceso a los ajustes de batería, datos de fondo y detalles de cada app.
 - Activación o desactivación confirmada de Data Saver del sistema.
 - Indicador de red medida y recomendaciones para reducir el consumo con datos móviles.
+- Interfaz rediseñada con lista eficiente, tarjetas y tema claro/oscuro.
+- Acceso al Battery Saver del sistema y consejos adicionales de ahorro.
 - Funcionamiento local: la app no envía datos a ningún servidor.
 
 ## Requisitos
@@ -53,3 +55,10 @@ El APK de depuración se genera en `app/build/outputs/apk/debug/`.
 - El mapa UID–paquete se obtiene con `dumpsys package` dentro del UserService; la app no declara `QUERY_ALL_PACKAGES`.
 - Las pruebas de integración con Shizuku requieren un dispositivo real; las pruebas unitarias del parser no lo requieren.
 - Si la app se cierra, al volver a abrirla mostrará el último error capturado para que puedas copiar la traza y diagnosticar el fallo.
+
+## Referencias de ahorro
+
+- [SaverTuner en F-Droid](https://f-droid.org/packages/s1m.savertuner/): perfiles de ahorro y controles finos del Battery Saver.
+- [Guía oficial de batería de Android](https://support.google.com/android/answer/7664692?hl=es): brillo, tema oscuro, actividad en segundo plano, conexión y ubicación.
+
+La app prioriza acciones seguras y revisables por el usuario. No fuerza standby, desactiva sensores ni modifica whitelists agresivos de Doze.

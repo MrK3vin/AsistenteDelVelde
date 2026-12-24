@@ -18,20 +18,27 @@ object BatteryStatsParser {
         val values = linkedMapOf<Int, Double>()
         output.substring(start).lineSequence().forEach { line ->
             val match = uidLine.find(line) ?: return@forEach
-            val uid = when {
-                match.groups[1] != null -> {
-                    val userId = match.groupValues[1].toInt()
-                    val appOffset = match.groupValues[2].toInt()
-                    userId * USER_RANGE + FIRST_APPLICATION_UID + appOffset
-                }
-                match.groups[3] != null -> match.groupValues[3].toInt()
-                else -> return@forEach
-            }
-            val value = match.groupValues[4].replace(',', '.').toDouble()
+            val uid = decodeUid(match) ?: return@forEach
+            val value = match.groupValues[4].replace(',', '.').toDoubleOrNull()
+            if (value == null || !value.isFinite() || value < 0) return@forEach
             values[uid] = value
         }
 
         return values.map { (uid, value) -> BatteryUsage(uid, value) }
             .sortedByDescending { it.milliAmpHours }
+    }
+
+    private fun decodeUid(match: MatchResult): Int? {
+        val userId = match.groupValues[1].toIntOrNull()
+        val appOffset = match.groupValues[2].toIntOrNull()
+        val numericUid = match.groupValues[3].toIntOrNull()
+        return when {
+            userId != null && appOffset != null -> {
+                val uid = userId.toLong() * USER_RANGE + FIRST_APPLICATION_UID + appOffset
+                if (uid >= 0 && uid <= Int.MAX_VALUE) uid.toInt() else null
+            }
+            numericUid != null -> numericUid
+            else -> null
+        }
     }
 }

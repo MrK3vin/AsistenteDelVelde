@@ -5,23 +5,26 @@ import java.io.File
 
 object CrashReporter {
     private const val FILE_NAME = "last_crash.txt"
+    private const val MAX_TRACE_CHARS = 16_000
     private var installed = false
 
     @Synchronized
     fun install(context: Context) {
         if (installed) return
-        installed = true
         val applicationContext = context.applicationContext
         val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
             record(applicationContext, throwable)
             previousHandler?.uncaughtException(thread, throwable)
         }
+        installed = true
     }
 
     fun record(context: Context, throwable: Throwable) {
         try {
-            File(context.filesDir, FILE_NAME).writeText(throwable.stackTraceToString())
+            val trace = throwable.stackTraceToString()
+            val limitedTrace = if (trace.length > MAX_TRACE_CHARS) trace.takeLast(MAX_TRACE_CHARS) else trace
+            File(context.filesDir, FILE_NAME).writeText(limitedTrace)
         } catch (_: Throwable) {
         }
     }
