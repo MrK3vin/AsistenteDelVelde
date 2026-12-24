@@ -6,36 +6,41 @@ import android.content.ComponentName
 import android.content.Intent
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
-import android.graphics.Typeface
 import android.net.ConnectivityManager
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
 import android.provider.Settings
+import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.ListView
 import android.widget.ProgressBar
+import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
-import java.util.Locale
 import java.util.concurrent.Executors
 import rikka.shizuku.Shizuku
 
 class MainActivity : Activity() {
     private lateinit var statusText: TextView
     private lateinit var networkText: TextView
+    private lateinit var powerSaveText: TextView
     private lateinit var dataSaverSwitch: Switch
     private lateinit var progressBar: ProgressBar
     private lateinit var summaryText: TextView
-    private lateinit var appsContainer: LinearLayout
+    private lateinit var appsList: ListView
+    private lateinit var appAdapter: AppBatteryAdapter
     private lateinit var connectButton: Button
     private lateinit var refreshButton: Button
     private lateinit var batterySettingsButton: Button
+    private lateinit var powerSaveSettingsButton: Button
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val executor = Executors.newSingleThreadExecutor()
@@ -102,8 +107,21 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        CrashReporter.install(this)
         setContentView(R.layout.activity_main)
-        bindViews()
+        appsList = findViewById(R.id.appsList)
+        val header = LayoutInflater.from(this).inflate(R.layout.header_main, appsList, false)
+        appsList.addHeaderView(header, null, false)
+        bindViews(header)
+        appAdapter = AppBatteryAdapter(this) { app ->
+            Toast.makeText(
+                this,
+                R.string.app_settings_hint,
+                Toast.LENGTH_SHORT
+            ).show()
+            openAppSettings(app.packageNames.first())
+        }
+        appsList.adapter = appAdapter
 
         connectButton.setOnClickListener {
             withShizuku { updateShizukuStatus() }
@@ -113,6 +131,9 @@ class MainActivity : Activity() {
         }
         batterySettingsButton.setOnClickListener {
             openBatterySettings()
+        }
+        powerSaveSettingsButton.setOnClickListener {
+            openPowerSaveSettings()
         }
         dataSaverSwitch.setOnCheckedChangeListener { _, isChecked ->
             if (!updatingDataSaverSwitch) {
@@ -124,6 +145,7 @@ class MainActivity : Activity() {
         Shizuku.addBinderDeadListener(binderDeadListener)
         Shizuku.addRequestPermissionResultListener(permissionResultListener)
         updateShizukuStatus()
+        CrashReporter.consume(this)?.let(::showCrashDialog)
     }
 
     override fun onResume() {
@@ -146,16 +168,17 @@ class MainActivity : Activity() {
         super.onDestroy()
     }
 
-    private fun bindViews() {
-        statusText = findViewById(R.id.statusText)
-        networkText = findViewById(R.id.networkText)
-        dataSaverSwitch = findViewById(R.id.dataSaverSwitch)
-        progressBar = findViewById(R.id.progressBar)
-        summaryText = findViewById(R.id.summaryText)
-        appsContainer = findViewById(R.id.appsContainer)
-        connectButton = findViewById(R.id.connectButton)
-        refreshButton = findViewById(R.id.refreshButton)
-        batterySettingsButton = findViewById(R.id.batterySettingsButton)
+    private fun bindViews(header: View) {
+        statusText = header.findViewById(R.id.statusText)
+        networkText = header.findViewById(R.id.networkText)
+        powerSaveText = header.findViewById(R.id.powerSaveText)
+        dataSaverSwitch = header.findViewById(R.id.dataSaverSwitch)
+        progressBar = header.findViewById(R.id.progressBar)
+        summaryText = header.findViewById(R.id.summaryText)
+        connectButton = header.findViewById(R.id.connectButton)
+        refreshButton = header.findViewById(R.id.refreshButton)
+        batterySettingsButton = header.findViewById(R.id.batterySettingsButton)
+        powerSaveSettingsButton = header.findViewById(R.id.powerSaveSettingsButton)
     }
 
     private fun withShizuku(action: () -> Unit) {
@@ -180,7 +203,7 @@ class MainActivity : Activity() {
                     Shizuku.requestPermission(REQUEST_SHIZUKU_PERMISSION)
                 }
             }
-        } catch (error: Exception) {
+        } catch (error: Throwable) {
             showError(error)
         }
     }
@@ -195,7 +218,7 @@ class MainActivity : Activity() {
         try {
             bindRequested = true
             Shizuku.bindUserService(userServiceArgs, serviceConnection)
-        } catch (error: Exception) {
+        } catch (error: Throwable) {
             bindRequested = false
             actionAfterBind = null
             showError(error)
@@ -205,12 +228,12 @@ class MainActivity : Activity() {
     private fun updateShizukuStatus() {
         val connected = try {
             Shizuku.pingBinder()
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
             false
         }
         val permitted = connected && try {
             Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
             false
         }
         statusText.setText(
@@ -235,12 +258,12 @@ class MainActivity : Activity() {
                 val packagesOutput = service.listInstalledApps()
                 val usage = BatteryStatsParser.parse(output)
                 val packages = PackageUidParser.parse(packagesOutput)
-                val apps = mapPackages(usage, packages)
+                val apps = AppBatteryUsageMapper.map(usage, packages)
                 postToMain {
                     setLoading(false)
                     showBatteryUsage(apps, usage.isEmpty())
                 }
-            } catch (error: Exception) {
+            } catch (error: Throwable) {
                 postToMain {
                     setLoading(false)
                     showError(error)
@@ -249,26 +272,8 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun mapPackages(
-        usage: List<BatteryUsage>,
-        packages: List<PackageUid>
-    ): List<AppBatteryUsage> {
-        val packagesByUid = packages.groupBy { it.uid }
-        return usage.mapNotNull { battery ->
-            val matches = packagesByUid[battery.uid].orEmpty()
-            if (matches.isEmpty()) return@mapNotNull null
-            val packageNames = matches.map { it.packageName }.distinct()
-            AppBatteryUsage(
-                label = packageNames.joinToString(" + "),
-                packageNames = packageNames,
-                uid = battery.uid,
-                milliAmpHours = battery.milliAmpHours
-            )
-        }
-    }
-
     private fun showBatteryUsage(apps: List<AppBatteryUsage>, noEstimate: Boolean) {
-        appsContainer.removeAllViews()
+        appAdapter.submitList(if (noEstimate || apps.isEmpty()) emptyList() else apps)
         when {
             noEstimate -> summaryText.setText(R.string.no_battery_data)
             apps.isEmpty() -> summaryText.setText(R.string.no_apps_found)
@@ -278,44 +283,8 @@ class MainActivity : Activity() {
                     apps.size,
                     apps.size
                 )
-                apps.forEach { appsContainer.addView(createAppRow(it)) }
             }
         }
-    }
-
-    private fun createAppRow(app: AppBatteryUsage): LinearLayout {
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            )
-            setPadding(0, 16, 0, 16)
-        }
-        val title = TextView(this).apply {
-            text = app.label
-            textSize = 16f
-            setTypeface(typeface, Typeface.BOLD)
-        }
-        val details = TextView(this).apply {
-            val consumption = String.format(Locale.getDefault(), "%.2f mAh", app.milliAmpHours)
-            text = getString(R.string.battery_row_details, consumption, app.uid)
-        }
-        val optimizeButton = Button(this).apply {
-            setText(R.string.action_app_settings)
-            setOnClickListener {
-                Toast.makeText(
-                    this@MainActivity,
-                    R.string.app_settings_hint,
-                    Toast.LENGTH_SHORT
-                ).show()
-                openAppSettings(app.packageNames.first())
-            }
-        }
-        row.addView(title)
-        row.addView(details)
-        row.addView(optimizeButton)
-        return row
     }
 
     private fun openAppSettings(packageName: String) {
@@ -326,7 +295,7 @@ class MainActivity : Activity() {
                     Uri.parse("package:$packageName")
                 )
             )
-        } catch (error: Exception) {
+        } catch (error: Throwable) {
             showError(error)
         }
     }
@@ -334,7 +303,15 @@ class MainActivity : Activity() {
     private fun openBatterySettings() {
         try {
             startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
-        } catch (error: Exception) {
+        } catch (error: Throwable) {
+            showError(error)
+        }
+    }
+
+    private fun openPowerSaveSettings() {
+        try {
+            startActivity(Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS))
+        } catch (error: Throwable) {
             showError(error)
         }
     }
@@ -376,7 +353,7 @@ class MainActivity : Activity() {
                         )
                     )
                 }
-            } catch (error: Exception) {
+            } catch (error: Throwable) {
                 postToMain {
                     setLoading(false)
                     updateDataSaverSwitch(currentDataSaver)
@@ -410,12 +387,19 @@ class MainActivity : Activity() {
                 else -> R.string.network_wifi
             }
         )
+        val powerManager = getSystemService(PowerManager::class.java) ?: return
+        powerSaveText.setText(
+            if (powerManager.isPowerSaveMode) R.string.power_save_enabled
+            else R.string.power_save_disabled
+        )
     }
 
     private fun setLoading(loading: Boolean) {
         progressBar.visibility = if (loading) View.VISIBLE else View.GONE
         connectButton.isEnabled = !loading
         refreshButton.isEnabled = !loading
+        batterySettingsButton.isEnabled = !loading
+        powerSaveSettingsButton.isEnabled = !loading
         dataSaverSwitch.isEnabled = !loading
     }
 
@@ -429,10 +413,35 @@ class MainActivity : Activity() {
         statusText.text = message
     }
 
+    private fun showCrashDialog(crash: String) {
+        val preview = if (crash.length > 6_000) crash.takeLast(6_000) else crash
+        val message = TextView(this).apply {
+            text = preview
+            setTextIsSelectable(true)
+            setPadding(24, 16, 24, 16)
+        }
+        val scroll = ScrollView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                (480 * resources.displayMetrics.density).toInt()
+            )
+            addView(message)
+        }
+        AlertDialog.Builder(this)
+            .setTitle(R.string.crash_title)
+            .setView(scroll)
+            .setPositiveButton(android.R.string.ok, null)
+            .show()
+    }
+
     private fun showError(error: Throwable) {
         val message = error.message?.takeIf { it.isNotBlank() }
             ?: error.javaClass.simpleName
         showStatus(getString(R.string.error_message, message))
+        CrashReporter.record(this, error)
+        if (error is Error) {
+            showCrashDialog(error.stackTraceToString())
+        }
     }
 
     private companion object {
@@ -440,10 +449,3 @@ class MainActivity : Activity() {
         const val DATA_SAVER_MODE = "data_saver_mode"
     }
 }
-
-data class AppBatteryUsage(
-    val label: String,
-    val packageNames: List<String>,
-    val uid: Int,
-    val milliAmpHours: Double
-)

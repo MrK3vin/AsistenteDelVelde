@@ -1,6 +1,7 @@
 package com.mrk3vin.asistentedelvelde
 
 import android.os.RemoteException
+import java.util.ArrayDeque
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
@@ -10,24 +11,21 @@ class BatteryUserService : IBatteryService.Stub() {
     }
 
     override fun readBatteryStats(): String {
-        val output = execute(arrayOf("/system/bin/dumpsys", "batterystats"))
-        val start = output.indexOf(SUMMARY_HEADER)
-        if (start < 0) return ""
-
-        val summary = StringBuilder(SUMMARY_HEADER).append('\n')
-        output.substring(start).lineSequence().forEach { line ->
-            if (UID_SUMMARY_LINE.containsMatchIn(line.trimStart())) {
-                summary.append(line).append('\n')
-            }
+        val builder = BatteryStatsSummaryBuilder()
+        execute(arrayOf("/system/bin/dumpsys", "batterystats")) { line ->
+            builder.onLine(line)
         }
-        return summary.toString()
+        return builder.result()
     }
 
     override fun listInstalledApps(): String {
-        val output = execute(arrayOf("/system/bin/dumpsys", "package"))
-        return output.lineSequence()
-            .filter { it.contains("Package [") || it.contains("userId=") }
-            .joinToString("\n")
+        val filtered = StringBuilder()
+        execute(arrayOf("/system/bin/dumpsys", "package")) { line ->
+            if (line.contains("Package [") || line.contains("userId=")) {
+                filtered.append(line).append('\n')
+            }
+        }
+        return filtered.toString()
     }
 
     override fun setDataSaver(enabled: Boolean) {
@@ -39,53 +37,71 @@ class BatteryUserService : IBatteryService.Stub() {
                 "data_saver_mode",
                 if (enabled) "1" else "0"
             )
-        )
+        ) {}
     }
 
-    private fun execute(command: Array<String>): String {
+    private fun execute(command: Array<String>, onLine: (String) -> Unit) {
         val process = try {
             ProcessBuilder(*command).redirectErrorStream(true).start()
-        } catch (error: Exception) {
+        } catch (error: Throwable) {
             throw RemoteException("No se pudo ejecutar ${command[0]}: ${error.message}")
         }
 
-        val output = StringBuilder()
-        val readError = AtomicReference<Exception?>(null)
+        val recentLines = ArrayDeque<String>(ERROR_LINES_LIMIT)
+        val readError = AtomicReference<Throwable?>(null)
         val reader = Thread {
             try {
                 process.inputStream.bufferedReader().use { input ->
                     input.forEachLine { line ->
-                        synchronized(output) {
-                            output.append(line).append('\n')
+                        synchronized(recentLines) {
+                            if (recentLines.size >= ERROR_LINES_LIMIT) {
+                                recentLines.removeFirst()
+                            }
+                            recentLines.addLast(line)
                         }
+                        onLine(line)
                     }
                 }
-            } catch (error: Exception) {
+            } catch (error: Throwable) {
                 readError.set(error)
+                process.destroyForcibly()
             }
         }
         reader.start()
 
-        if (!process.waitFor(COMMAND_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
+        try {
+            if (!process.waitFor(COMMAND_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
+                process.destroyForcibly()
+                reader.join(1_000)
+                throw RemoteException("El comando ${command[0]} excedió el tiempo de espera")
+            }
+            reader.join(2_000)
+        } catch (error: InterruptedException) {
             process.destroyForcibly()
-            reader.join(1_000)
-            throw RemoteException("El comando ${command[0]} excedió el tiempo de espera")
+            Thread.currentThread().interrupt()
+            throw RemoteException("La lectura de ${command[0]} fue interrumpida")
         }
-        reader.join(2_000)
 
+        if (reader.isAlive) {
+            process.destroyForcibly()
+            throw RemoteException("La lectura de ${command[0]} no terminó a tiempo")
+        }
         readError.get()?.let {
-            throw RemoteException("No se pudo leer la salida de ${command[0]}: ${it.message}")
+            val message = it.message?.takeIf { message -> message.isNotBlank() }
+                ?: it.javaClass.simpleName
+            throw RemoteException("No se pudo leer la salida de ${command[0]}: $message")
         }
-        val text = synchronized(output) { output.toString() }
         if (process.exitValue() != 0) {
-            throw RemoteException(text.trim().ifEmpty { "El comando ${command[0]} falló" })
+            val details = synchronized(recentLines) { recentLines.joinToString("\n") }
+            throw RemoteException(
+                details.take(MAX_ERROR_CHARS).ifEmpty { "El comando ${command[0]} falló" }
+            )
         }
-        return text
     }
 
     private companion object {
-        const val SUMMARY_HEADER = "Estimated power use (mAh):"
         const val COMMAND_TIMEOUT_SECONDS = 45L
-        val UID_SUMMARY_LINE = Regex("""^Uid\s+(?:u\d+a\d+|\d+):\s*[0-9]""")
+        const val ERROR_LINES_LIMIT = 20
+        const val MAX_ERROR_CHARS = 2_000
     }
 }

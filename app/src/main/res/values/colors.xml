@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="background">#F5F7F6</color>
+    <color name="card_background">#FFFFFF</color>
+    <color name="card_stroke">#DDE5DF</color>
+    <color name="text_primary">#1B1F1C</color>
+    <color name="text_secondary">#55635A</color>
+    <color name="accent">#2E7D32</color>
+    <color name="status_bar">#1B5E20</color>
+    <color name="hero_start">#1B5E20</color>
+    <color name="hero_end">#2E7D32</color>
+    <color name="hero_text">#FFFFFF</color>
+    <color name="hero_text_secondary">#E8F5E9</color>
+</resources>

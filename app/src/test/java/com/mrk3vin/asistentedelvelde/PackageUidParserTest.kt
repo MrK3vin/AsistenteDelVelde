@@ -44,4 +44,28 @@ class PackageUidParserTest {
 
         assertEquals(emptyList<PackageUid>(), PackageUidParser.parse(output))
     }
+
+    @Test
+    fun prefersPackageFromUserIdLine() {
+        val output = """
+            Package [com.example.old] (1234abcd):
+              userId=10123 pkg=Package{1234abcd com.example.new}
+        """.trimIndent()
+
+        assertEquals(
+            listOf(PackageUid(10_123, "com.example.new")),
+            PackageUidParser.parse(output)
+        )
+    }
+
+    @Test
+    fun doesNotReusePackageAfterMalformedUserId() {
+        val output = """
+            Package [com.example.one] (1234abcd):
+              userId=not-a-number
+              userId=10123
+        """.trimIndent()
+
+        assertEquals(emptyList<PackageUid>(), PackageUidParser.parse(output))
+    }
 }
